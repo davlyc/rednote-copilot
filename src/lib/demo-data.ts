@@ -21,6 +21,9 @@ export interface ScenarioFixture {
 export const INTRO_MESSAGE =
   "Hi, I'm your RedNote co-pilot. I help you turn a student pain point into an on-brand post, a cover, and a safe schedule. This local demo is in Cached Demo mode, so I can run the prepared scenarios below. Pick one and I'll take you from blank page to an approved draft. You stay editor-in-chief.";
 
+export const LIVE_INTRO_MESSAGE =
+  "Hi, I'm your RedNote co-pilot. Tell me what you want to post about—or try one of the sample prompts below. I'll draft a Chinese post, run the same trust check against your persona, and give you a cover direction. You stay editor-in-chief, and nothing is published automatically.";
+
 const INTERVIEW_COVER: CoverCopy = {
   kicker: "牛津面试 · 准备笔记",
   headline: "面试前一周\n我只做这 3 件事",

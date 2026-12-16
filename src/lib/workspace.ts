@@ -4,6 +4,7 @@ import {
   createInitialCalendar,
   createPersona,
   INTRO_MESSAGE,
+  LIVE_INTRO_MESSAGE,
   SCENARIOS,
   WORKSPACE_VERSION,
 } from "./demo-data";
@@ -16,6 +17,7 @@ import type {
   Draft,
   Experiment,
   ScenarioId,
+  WorkspaceMode,
   WorkspaceState,
 } from "./types";
 
@@ -24,10 +26,15 @@ export const GUIDE_STORAGE_KEY = "rednote-copilot-guide-v1";
 
 export type WorkspaceAction =
   | { type: "HYDRATE"; state: WorkspaceState }
-  | { type: "RESET" }
+  | { type: "RESET"; mode?: WorkspaceMode }
   | { type: "SET_TAB"; tab: ArtifactTab }
   | { type: "ADD_MESSAGE"; message: ChatMessage }
   | { type: "OPEN_SCENARIO"; scenarioId: ScenarioId }
+  | {
+      type: "OPEN_LIVE_DRAFT";
+      draft: Draft;
+      coverTemplate: CoverTemplateId;
+    }
   | { type: "EDIT_DRAFT"; field: "title" | "body"; value: string }
   | { type: "USE_PERSONA_FACT" }
   | { type: "APPLY_SAFE_REWRITE" }
@@ -43,13 +50,19 @@ export type WorkspaceAction =
   | { type: "SET_OXFORD_STUDENT"; value: boolean }
   | { type: "UPDATE_FACT"; factId: string; value: string };
 
-export function createInitialState(): WorkspaceState {
+export function createInitialState(mode: WorkspaceMode = "demo"): WorkspaceState {
   return {
     version: WORKSPACE_VERSION,
     persona: createPersona(),
     draft: null,
     coverTemplate: "note",
-    messages: [{ id: "m-intro", role: "assistant", text: INTRO_MESSAGE }],
+    messages: [
+      {
+        id: "m-intro",
+        role: "assistant",
+        text: mode === "live" ? LIVE_INTRO_MESSAGE : INTRO_MESSAGE,
+      },
+    ],
     activeTab: "draft",
     calendar: createInitialCalendar(),
   };
@@ -72,7 +85,7 @@ export function workspaceReducer(
       return action.state;
 
     case "RESET":
-      return createInitialState();
+      return createInitialState(action.mode);
 
     case "SET_TAB":
       return { ...state, activeTab: action.tab };
@@ -92,6 +105,19 @@ export function workspaceReducer(
         activeTab: "draft",
       };
     }
+
+    case "OPEN_LIVE_DRAFT":
+      return {
+        ...state,
+        draft: {
+          ...action.draft,
+          hashtags: [...action.draft.hashtags],
+          cover: { ...action.draft.cover },
+          status: "review",
+        },
+        coverTemplate: action.coverTemplate,
+        activeTab: "draft",
+      };
 
     case "EDIT_DRAFT":
       return updateDraft(state, (draft) => {

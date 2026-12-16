@@ -21,6 +21,10 @@ export type DayId = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
 
 export type ScenarioId = "interview-prep" | "study-routine" | "risk-test";
 
+export type DraftScenarioId = ScenarioId | "custom";
+
+export type WorkspaceMode = "demo" | "live";
+
 export type DraftStatus = "review" | "approved";
 
 export type SlotStatus = "open" | "planned" | "scheduled";
@@ -73,7 +77,7 @@ export interface SafeRewrite {
 
 export interface Draft {
   id: string;
-  scenarioId: ScenarioId;
+  scenarioId: DraftScenarioId;
   pillar: PillarId;
   format: FormatId;
   title: string;

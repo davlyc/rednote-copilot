@@ -15,7 +15,18 @@ import {
   coverReply,
 } from "@/lib/chat";
 import { COVER_TEMPLATES } from "@/lib/catalog";
-import { SCENARIOS, SEED_POSTS } from "@/lib/demo-data";
+import {
+  INTRO_MESSAGE,
+  LIVE_INTRO_MESSAGE,
+  SCENARIOS,
+  SEED_POSTS,
+} from "@/lib/demo-data";
+import {
+  LIVE_FALLBACK_REPLY,
+  buildLiveDraft,
+  parseLiveChatApiResponse,
+  toLiveDraftContext,
+} from "@/lib/live";
 import {
   GUIDE_STORAGE_KEY,
   STORAGE_KEY,
@@ -24,6 +35,12 @@ import {
   serializeWorkspace,
   workspaceReducer,
 } from "@/lib/workspace";
+import type {
+  PromptIntent,
+  Suggestion,
+  WorkspaceMode,
+  WorkspaceState,
+} from "@/lib/types";
 
 type ToastTone = "default" | "error";
 
@@ -33,10 +50,14 @@ interface ToastState {
   tone: ToastTone;
 }
 
-export function Workspace() {
+interface WorkspaceProps {
+  mode?: WorkspaceMode;
+}
+
+export function Workspace({ mode = "demo" }: WorkspaceProps) {
   const [state, dispatch] = useReducer(
     workspaceReducer,
-    undefined,
+    mode,
     createInitialState,
   );
   const [hydrated, setHydrated] = useState(false);
@@ -48,6 +69,7 @@ export function Workspace() {
 
   const stateRef = useRef(state);
   const timersRef = useRef<number[]>([]);
+  const liveAbortRef = useRef<AbortController | null>(null);
   const idRef = useRef(0);
   const toastCounter = useRef(0);
 
@@ -57,9 +79,21 @@ export function Workspace() {
 
   useEffect(() => {
     let guideTimer: number | undefined;
+    const intro = mode === "live" ? LIVE_INTRO_MESSAGE : INTRO_MESSAGE;
     try {
       const stored = parseWorkspace(window.localStorage.getItem(STORAGE_KEY));
-      if (stored) dispatch({ type: "HYDRATE", state: stored });
+      if (stored) {
+        const hydratedState: WorkspaceState =
+          stored.messages.length === 1 &&
+          stored.messages[0].id === "m-intro" &&
+          stored.messages[0].text !== intro
+            ? {
+                ...stored,
+                messages: [{ ...stored.messages[0], text: intro }],
+              }
+            : stored;
+        dispatch({ type: "HYDRATE", state: hydratedState });
+      }
       if (!window.localStorage.getItem(GUIDE_STORAGE_KEY)) {
         guideTimer = window.setTimeout(() => setGuideOpen(true), 0);
       }
@@ -71,7 +105,7 @@ export function Workspace() {
     return () => {
       if (guideTimer !== undefined) window.clearTimeout(guideTimer);
     };
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -85,6 +119,7 @@ export function Workspace() {
   useEffect(() => {
     return () => {
       timersRef.current.forEach((timer) => window.clearTimeout(timer));
+      liveAbortRef.current?.abort();
     };
   }, []);
 
@@ -132,34 +167,114 @@ export function Workspace() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [guideOpen, dismissGuide]);
 
-  const nextMessageId = useCallback((prefix: "u" | "a") => {
+  const nextLocalId = useCallback((prefix: "u" | "a" | "draft") => {
     idRef.current += 1;
     return `${prefix}-${Date.now()}-${idRef.current}`;
   }, []);
 
-  const handleSend = (raw: string) => {
+  const nextMessageId = useCallback(
+    (prefix: "u" | "a") => nextLocalId(prefix),
+    [nextLocalId],
+  );
+
+  const runLiveChat = useCallback(
+    async (text: string, snapshot: WorkspaceState) => {
+      const controller = new AbortController();
+      liveAbortRef.current = controller;
+      let reply = LIVE_FALLBACK_REPLY;
+      let draftReady = false;
+
+      try {
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: text,
+            history: snapshot.messages.slice(-12).map((message) => ({
+              role: message.role,
+              text: message.text,
+            })),
+            persona: snapshot.persona,
+            currentDraft: snapshot.draft
+              ? toLiveDraftContext(snapshot.draft, snapshot.coverTemplate)
+              : null,
+            currentTab: snapshot.activeTab,
+          }),
+          signal: controller.signal,
+        });
+        let raw: unknown = null;
+        try {
+          raw = await response.json();
+        } catch {
+          raw = null;
+        }
+        const parsed = parseLiveChatApiResponse(raw);
+        if (response.ok && parsed?.ok) {
+          reply = parsed.reply;
+          if (parsed.action === "draft") {
+            dispatch({
+              type: "OPEN_LIVE_DRAFT",
+              draft: buildLiveDraft(parsed.draft, nextLocalId("draft")),
+              coverTemplate: parsed.draft.coverTemplate,
+            });
+            draftReady = true;
+          }
+        } else if (parsed && !parsed.ok) {
+          reply = parsed.error;
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+        reply = LIVE_FALLBACK_REPLY;
+      } finally {
+        if (liveAbortRef.current === controller) liveAbortRef.current = null;
+      }
+
+      if (controller.signal.aborted) return;
+      dispatch({
+        type: "ADD_MESSAGE",
+        message: { id: nextMessageId("a"), role: "assistant", text: reply },
+      });
+      setIsThinking(false);
+      if (draftReady) showToast("Live draft ready in the studio.");
+    },
+    [nextLocalId, nextMessageId, showToast],
+  );
+
+  const handleSend = (raw: string, intentOverride?: PromptIntent) => {
     const text = raw.trim();
     if (!text || isThinking) return;
 
-    const intent = classifyPrompt(text);
+    const snapshot = stateRef.current;
+    const intent =
+      intentOverride ?? (mode === "demo" ? classifyPrompt(text) : null);
+    const localOnly =
+      intent?.type === "tab" ||
+      (intent?.type === "scenario" && intent.scenarioId === "risk-test");
+    const useLive = mode === "live" && !localOnly;
+
     dispatch({
       type: "ADD_MESSAGE",
       message: { id: nextMessageId("u"), role: "user", text },
     });
     setIsThinking(true);
 
+    if (useLive) {
+      void runLiveChat(text, snapshot);
+      return;
+    }
+
     const timer = window.setTimeout(() => {
       timersRef.current = timersRef.current.filter((id) => id !== timer);
       const current = stateRef.current;
       let reply = UNKNOWN_REPLY;
 
-      if (intent.type === "scenario") {
+      if (intent?.type === "scenario") {
         const sameDraft = current.draft?.scenarioId === intent.scenarioId;
         reply = sameDraft
           ? SAME_DRAFT_REPLY
           : SCENARIOS[intent.scenarioId].assistantMessage;
         dispatch({ type: "OPEN_SCENARIO", scenarioId: intent.scenarioId });
-      } else if (intent.type === "tab") {
+      } else if (intent?.type === "tab") {
         if (intent.tab === "analytics") {
           reply = analyticsReply(SEED_POSTS);
           dispatch({ type: "SET_TAB", tab: "analytics" });
@@ -186,15 +301,26 @@ export function Workspace() {
     timersRef.current.push(timer);
   };
 
+  const handleSuggestion = (suggestion: Suggestion) => {
+    handleSend(suggestion.prompt, suggestion.intent);
+  };
+
   const handleReset = () => {
     timersRef.current.forEach((timer) => window.clearTimeout(timer));
     timersRef.current = [];
+    liveAbortRef.current?.abort();
+    liveAbortRef.current = null;
     setIsThinking(false);
-    dispatch({ type: "RESET" });
+    dispatch({ type: "RESET", mode });
     setChatKey((key) => key + 1);
     setConfirmReset(false);
     showToast("Workspace reset to the starting sandbox state.");
   };
+
+  const isLive = mode === "live";
+  const modeBadgeClass = isLive
+    ? "border-sage/25 bg-sage-soft text-sage hover:border-sage/45"
+    : "border-amber/25 bg-amber-soft text-amber hover:border-amber/45";
 
   return (
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-paper text-ink">
@@ -214,7 +340,9 @@ export function Workspace() {
               </span>
             </div>
             <p className="hidden text-[11px] text-muted sm:block">
-              Study-abroad content studio · seeded data only
+              {isLive
+                ? "Live AI drafts · synthetic analytics"
+                : "Study-abroad content studio · seeded data only"}
             </p>
           </div>
         </div>
@@ -223,13 +351,23 @@ export function Workspace() {
           <button
             type="button"
             onClick={() => setGuideOpen(true)}
-            aria-label="About Cached Demo mode"
-            title="Cached fixtures and prepared prompts, not live AI. Click to review how it works."
-            className="inline-flex items-center gap-1.5 rounded-full border border-amber/25 bg-amber-soft px-2 py-1.5 text-[10.5px] font-semibold text-amber transition hover:border-amber/45 sm:px-3 sm:text-[11px]"
+            aria-label={
+              isLive ? "About Live AI mode" : "About Cached Demo mode"
+            }
+            title={
+              isLive
+                ? "Live AI drafts via Google Gemini. Analytics remain synthetic. Click to review how it works."
+                : "Cached fixtures and prepared prompts, not live AI. Click to review how it works."
+            }
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1.5 text-[10.5px] font-semibold transition sm:px-3 sm:text-[11px] ${modeBadgeClass}`}
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-amber" />
-            <span className="sm:hidden">Demo</span>
-            <span className="hidden sm:inline">Cached Demo</span>
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${isLive ? "bg-sage" : "bg-amber"}`}
+            />
+            <span className="sm:hidden">{isLive ? "Live" : "Demo"}</span>
+            <span className="hidden sm:inline">
+              {isLive ? "Live AI" : "Cached Demo"}
+            </span>
           </button>
           <button
             type="button"
@@ -256,9 +394,11 @@ export function Workspace() {
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <ChatPanel
           key={chatKey}
+          mode={mode}
           messages={state.messages}
           isThinking={isThinking}
           onSend={handleSend}
+          onSuggestion={handleSuggestion}
         />
         <ArtifactPanel
           state={state}
@@ -269,6 +409,7 @@ export function Workspace() {
 
       {guideOpen ? (
         <HowItWorksDialog
+          mode={mode}
           disabled={isThinking}
           onClose={dismissGuide}
           onTryExample={() => {

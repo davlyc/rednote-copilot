@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { buildAnalystBrief } from "./analytics";
 import {
+  INTRO_MESSAGE,
+  LIVE_INTRO_MESSAGE,
   cloneDraft,
   SCENARIOS,
   SEED_POSTS,
   WORKSPACE_VERSION,
 } from "./demo-data";
 import { evaluateDraft, hasPlaceholder } from "./guardrails";
-import type { WorkspaceState } from "./types";
+import type { Draft, WorkspaceState } from "./types";
 import {
   createInitialState,
   parseWorkspace,
@@ -212,7 +214,67 @@ describe("workspace reducer", () => {
     expect(evaluateDraft(state.draft!, state.persona).status).toBe("clear");
   });
 
-  it("round-trips persistence and rejects invalid stored data", () => {
+  it("uses the live intro and resets according to mode", () => {
+    const demo = createInitialState();
+    const live = createInitialState("live");
+
+    expect(demo.messages[0].text).toBe(INTRO_MESSAGE);
+    expect(live.messages[0].text).toBe(LIVE_INTRO_MESSAGE);
+    expect(live.messages[0].text).not.toBe(INTRO_MESSAGE);
+
+    const changed = { ...live, activeTab: "analytics" as const };
+    expect(workspaceReducer(changed, { type: "RESET", mode: "live" })).toEqual(
+      live,
+    );
+    expect(workspaceReducer(changed, { type: "RESET" })).toEqual(demo);
+  });
+
+  it("opens a live draft for review without replacing an approved calendar slot", () => {
+    let state = createInitialState("live");
+    state = openScenario(state, "study-routine");
+    state = workspaceReducer(state, { type: "USE_PERSONA_FACT" });
+    state = workspaceReducer(state, { type: "APPROVE_DRAFT" });
+    const approvedCalendar = state.calendar;
+
+    const liveDraft: Draft = {
+      id: "draft-live-1",
+      scenarioId: "custom",
+      pillar: "ai-study",
+      format: "carousel",
+      title: "用 AI 整理阅读笔记的三个步骤",
+      body: "这是一份由实时 AI 生成的草稿正文，等待你核对与编辑。",
+      hashtags: ["#AI学习", "#留学日常"],
+      cover: {
+        kicker: "AI 学习法",
+        headline: "三步整理\n阅读笔记",
+        subline: "把总结变成自己的理解",
+      },
+      factTag: "routine",
+      status: "review",
+    };
+
+    state = workspaceReducer(state, {
+      type: "OPEN_LIVE_DRAFT",
+      draft: liveDraft,
+      coverTemplate: "poster",
+    });
+
+    expect(state.draft).toMatchObject({
+      id: "draft-live-1",
+      scenarioId: "custom",
+      pillar: "ai-study",
+      format: "carousel",
+      status: "review",
+    });
+    expect(state.draft).not.toBe(liveDraft);
+    expect(state.draft?.hashtags).not.toBe(liveDraft.hashtags);
+    expect(state.draft?.cover).not.toBe(liveDraft.cover);
+    expect(state.coverTemplate).toBe("poster");
+    expect(state.activeTab).toBe("draft");
+    expect(state.calendar).toBe(approvedCalendar);
+  });
+
+  it("round-trips persistence, including live drafts, and rejects invalid stored data", () => {
     const initial = createInitialState();
     const serialized = serializeWorkspace(initial);
     expect(parseWorkspace(serialized)).toEqual(initial);
@@ -234,10 +296,14 @@ describe("workspace reducer", () => {
       parseWorkspace(JSON.stringify({ ...initial, calendar: null })),
     ).toBeNull();
 
-    const draft = cloneDraft(SCENARIOS["study-routine"].draft);
+    const draft = {
+      ...cloneDraft(SCENARIOS["study-routine"].draft),
+      id: "draft-live-1",
+      scenarioId: "custom" as const,
+    };
     const withDraft = { ...initial, draft };
-    expect(parseWorkspace(serializeWorkspace(withDraft))?.draft?.id).toBe(
-      draft.id,
+    expect(parseWorkspace(serializeWorkspace(withDraft))?.draft).toEqual(
+      draft,
     );
   });
 });

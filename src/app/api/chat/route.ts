@@ -1,0 +1,159 @@
+import {
+  LIVE_AUTH_FAILED_REPLY,
+  LIVE_BAD_OUTPUT_REPLY,
+  LIVE_BLOCKED_REPLY,
+  LIVE_FALLBACK_REPLY,
+  LIVE_MODEL_UNAVAILABLE_REPLY,
+  LIVE_NOT_CONFIGURED_REPLY,
+  LIVE_RATE_LIMIT_REPLY,
+  LIVE_REQUEST_TIMEOUT_MS,
+  geminiGenerateContentUrl,
+  parseLiveChatRequest,
+  parseLiveDraftPayload,
+  resolveGeminiModel,
+  type LiveChatApiResponse,
+  type LiveErrorCode,
+} from "@/lib/live";
+import {
+  buildGeminiRequest,
+  extractGeminiContent,
+  getGeminiErrorInfo,
+  isGeminiApiKeyError,
+  isGeminiResponseBlocked,
+  parseModelJsonObject,
+} from "@/lib/gemini";
+
+export const maxDuration = 60;
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+
+function errorResponse(
+  status: number,
+  code: LiveErrorCode,
+  error: string,
+): Response {
+  const body: LiveChatApiResponse = { ok: false, code, error };
+  return Response.json(body, { status, headers: NO_STORE_HEADERS });
+}
+
+function successResponse(body: LiveChatApiResponse): Response {
+  return Response.json(body, { headers: NO_STORE_HEADERS });
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    return errorResponse(503, "not_configured", LIVE_NOT_CONFIGURED_REPLY);
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return errorResponse(400, "invalid_request", "Invalid request body.");
+  }
+
+  const liveRequest = parseLiveChatRequest(rawBody);
+  if (!liveRequest) {
+    return errorResponse(
+      400,
+      "invalid_request",
+      "That chat request could not be read. Refresh and try again.",
+    );
+  }
+
+  const model = resolveGeminiModel(process.env.GEMINI_MODEL);
+  let upstream: Response;
+  try {
+    upstream = await fetch(geminiGenerateContentUrl(model), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify(buildGeminiRequest(liveRequest)),
+      cache: "no-store",
+      signal: AbortSignal.timeout(LIVE_REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    console.error(
+      "[api/chat] Gemini request failed",
+      error instanceof Error ? error.name : "unknown",
+    );
+    return errorResponse(502, "upstream_unreachable", LIVE_FALLBACK_REPLY);
+  }
+
+  if (!upstream.ok) {
+    let errorPayload: unknown = null;
+    try {
+      errorPayload = await upstream.json();
+    } catch {
+      errorPayload = null;
+    }
+    const info = getGeminiErrorInfo(errorPayload);
+    console.error(
+      "[api/chat] Gemini returned",
+      upstream.status,
+      info.status ?? "unknown",
+    );
+
+    if (upstream.status === 429 || info.status === "RESOURCE_EXHAUSTED") {
+      return errorResponse(429, "rate_limited", LIVE_RATE_LIMIT_REPLY);
+    }
+    if (
+      upstream.status === 401 ||
+      upstream.status === 403 ||
+      info.status === "UNAUTHENTICATED" ||
+      info.status === "PERMISSION_DENIED" ||
+      isGeminiApiKeyError(errorPayload)
+    ) {
+      return errorResponse(502, "auth_failed", LIVE_AUTH_FAILED_REPLY);
+    }
+    if (upstream.status === 404 || info.status === "NOT_FOUND") {
+      return errorResponse(502, "upstream_error", LIVE_MODEL_UNAVAILABLE_REPLY);
+    }
+    return errorResponse(502, "upstream_error", LIVE_FALLBACK_REPLY);
+  }
+
+  let payload: unknown;
+  try {
+    payload = await upstream.json();
+  } catch {
+    return errorResponse(502, "bad_output", LIVE_BAD_OUTPUT_REPLY);
+  }
+
+  const content = extractGeminiContent(payload);
+  if (!content) {
+    if (isGeminiResponseBlocked(payload)) {
+      return errorResponse(502, "blocked", LIVE_BLOCKED_REPLY);
+    }
+    return errorResponse(502, "bad_output", LIVE_BAD_OUTPUT_REPLY);
+  }
+
+  const result = parseModelJsonObject(content);
+  if (
+    !result ||
+    (result.action !== "chat" && result.action !== "draft") ||
+    typeof result.reply !== "string" ||
+    !result.reply.trim()
+  ) {
+    return errorResponse(502, "bad_output", LIVE_BAD_OUTPUT_REPLY);
+  }
+
+  const reply = result.reply.trim();
+  if (result.action === "chat") {
+    return successResponse({ ok: true, action: "chat", reply });
+  }
+
+  const draft = parseLiveDraftPayload(result.draft);
+  if (!draft) {
+    return errorResponse(502, "bad_output", LIVE_BAD_OUTPUT_REPLY);
+  }
+
+  return successResponse({
+    ok: true,
+    action: "draft",
+    reply,
+    draft,
+  });
+}

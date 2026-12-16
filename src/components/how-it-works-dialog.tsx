@@ -8,8 +8,10 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import type { WorkspaceMode } from "@/lib/types";
 
 interface HowItWorksDialogProps {
+  mode: WorkspaceMode;
   onClose: () => void;
   onTryExample: () => void;
   disabled?: boolean;
@@ -19,28 +21,39 @@ const GUIDE_STEPS = [
   {
     number: "01",
     title: "Pick a prompt",
-    copy: "Choose a prepared scenario in chat. The co-pilot opens a Chinese draft in the Draft tab.",
+    copy: {
+      demo: "Choose a prepared scenario in chat. The co-pilot opens a Chinese draft in the Draft tab.",
+      live: "Describe what you want to post, or click a sample prompt. Live AI opens a Simplified Chinese draft in the Draft tab.",
+    },
     Icon: MessageCircle,
   },
   {
     number: "02",
     title: "Make it true",
-    copy: "Replace bracketed placeholders with a persona fact and clear every red trust block. Human approval is required.",
+    copy: {
+      demo: "Replace bracketed placeholders with a persona fact and clear every red trust block. Human approval is required.",
+      live: "Replace any bracketed placeholders with your own details, clear every red trust block, and review the live draft. Human approval is required.",
+    },
     Icon: ShieldCheck,
   },
   {
     number: "03",
     title: "Approve, cover, and post",
-    copy: "Approve the draft to fill Monday's slot, export a 1080×1440 cover, then copy the text and publish on RedNote yourself.",
+    copy: {
+      demo: "Approve the draft to fill Monday's slot, export a 1080×1440 cover, then copy the text and publish on RedNote yourself.",
+      live: "Approve the draft to fill Monday's slot, export a 1080×1440 cover, then copy the text and publish on RedNote yourself.",
+    },
     Icon: Download,
   },
 ] as const;
 
 export function HowItWorksDialog({
+  mode,
   onClose,
   onTryExample,
   disabled = false,
 }: HowItWorksDialogProps) {
+  const isLive = mode === "live";
   return (
     <div
       role="dialog"
@@ -81,8 +94,9 @@ export function HowItWorksDialog({
         </div>
 
         <p className="mt-3 text-sm leading-relaxed text-ink-soft">
-          This sandbox helps you draft, check, plan, and design a post. It never
-          connects to RedNote or publishes for you.
+          {isLive
+            ? "This sandbox helps you draft with live AI, check it against your persona, plan, and design a post. It never connects to RedNote or publishes for you. Analytics stay synthetic."
+            : "This sandbox helps you draft, check, plan, and design a post. It never connects to RedNote or publishes for you."}
         </p>
 
         <ol className="mt-5 space-y-2.5">
@@ -100,7 +114,7 @@ export function HowItWorksDialog({
                   {title}
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-ink-soft">
-                  {copy}
+                  {copy[mode]}
                 </p>
               </div>
             </li>
@@ -109,8 +123,16 @@ export function HowItWorksDialog({
 
         <div className="mt-4 rounded-2xl border border-amber/25 bg-amber-soft/55 p-3.5 text-xs leading-relaxed text-amber">
           <span className="font-semibold">Sandbox boundary: </span>
-          Cached Demo mode uses prepared prompts and synthetic analytics. No AI
-          key, live account, auto-posting, or DMs.
+          {isLive
+            ? "Live AI drafts with Google Gemini. Analytics remain synthetic; there is no RedNote connection, auto-posting, or DMs."
+            : "Cached Demo mode uses prepared prompts and synthetic analytics. No AI key, live account, auto-posting, or DMs."}
+          {isLive ? (
+            <p className="mt-2 text-[11px] leading-relaxed text-amber/85">
+              Free models can be busy or take a little longer. If a request
+              fails, the chat gives you a retry message and your current draft
+              stays put.
+            </p>
+          ) : null}
         </div>
 
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
@@ -129,7 +151,11 @@ export function HowItWorksDialog({
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brick px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brick-dark disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Sparkles size={14} />
-            {disabled ? "Co-pilot is replying..." : "Try interview example"}
+            {disabled
+              ? "Co-pilot is replying..."
+              : isLive
+                ? "Try a live example"
+                : "Try interview example"}
           </button>
         </div>
       </div>

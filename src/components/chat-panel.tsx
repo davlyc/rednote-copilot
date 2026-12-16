@@ -3,15 +3,28 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { LoaderCircle, MessageCircle, Send, Sparkles } from "lucide-react";
 import { SUGGESTIONS } from "@/lib/chat";
-import type { ChatMessage } from "@/lib/types";
+import type {
+  ChatMessage,
+  Suggestion,
+  WorkspaceMode,
+} from "@/lib/types";
 
 interface ChatPanelProps {
+  mode: WorkspaceMode;
   messages: ChatMessage[];
   isThinking: boolean;
   onSend: (text: string) => void;
+  onSuggestion?: (suggestion: Suggestion) => void;
 }
 
-export function ChatPanel({ messages, isThinking, onSend }: ChatPanelProps) {
+export function ChatPanel({
+  mode,
+  messages,
+  isThinking,
+  onSend,
+  onSuggestion,
+}: ChatPanelProps) {
+  const isLive = mode === "live";
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const previousCount = useRef(messages.length);
@@ -72,7 +85,9 @@ export function ChatPanel({ messages, isThinking, onSend }: ChatPanelProps) {
           <div>
             <p className="text-sm font-semibold text-ink">Co-pilot</p>
             <p className="text-[11px] text-muted">
-              Prepared scenarios · you stay editor-in-chief
+              {isLive
+                ? "Live AI drafts · you stay editor-in-chief"
+                : "Prepared scenarios · you stay editor-in-chief"}
             </p>
           </div>
         </div>
@@ -126,7 +141,9 @@ export function ChatPanel({ messages, isThinking, onSend }: ChatPanelProps) {
                 />
               </span>
               <span className="text-xs text-muted">
-                Planning the next step...
+                {isLive
+                  ? "Drafting with live AI..."
+                  : "Planning the next step..."}
               </span>
             </div>
           </div>
@@ -135,7 +152,7 @@ export function ChatPanel({ messages, isThinking, onSend }: ChatPanelProps) {
         <div className="pt-1">
           <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
             <Sparkles size={12} className="text-brick" />
-            Try a prepared prompt
+            {isLive ? "Try a sample prompt" : "Try a prepared prompt"}
           </p>
           <div className="flex flex-wrap gap-2">
             {SUGGESTIONS.map((suggestion) => (
@@ -144,7 +161,11 @@ export function ChatPanel({ messages, isThinking, onSend }: ChatPanelProps) {
                 type="button"
                 title={suggestion.prompt}
                 disabled={isThinking}
-                onClick={() => onSend(suggestion.prompt)}
+                onClick={() =>
+                  onSuggestion
+                    ? onSuggestion(suggestion)
+                    : onSend(suggestion.prompt)
+                }
                 className="rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-soft shadow-[0_1px_0_rgba(29,38,43,0.04)] transition hover:border-brick/35 hover:bg-brick-soft/45 hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {suggestion.label}
@@ -164,9 +185,13 @@ export function ChatPanel({ messages, isThinking, onSend }: ChatPanelProps) {
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={handleKeyDown}
             rows={2}
-            maxLength={320}
+            maxLength={isLive ? 1000 : 320}
             aria-label="Message your co-pilot"
-            placeholder="Describe the post you need..."
+            placeholder={
+              isLive
+                ? "What do you want to post about?"
+                : "Describe the post you need..."
+            }
             className="thin-scrollbar w-full resize-none bg-transparent px-2 py-1.5 text-[13.5px] leading-relaxed text-ink outline-none placeholder:text-muted/75"
           />
           <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
@@ -188,7 +213,9 @@ export function ChatPanel({ messages, isThinking, onSend }: ChatPanelProps) {
           </div>
         </div>
         <p className="mt-2 px-1 text-[10.5px] leading-relaxed text-muted">
-          Sandbox only: no live account, publishing, DMs, or lead capture.
+          {isLive
+            ? "Sandbox only: live AI drafts, no RedNote account, publishing, DMs, or lead capture."
+            : "Sandbox only: no live account, publishing, DMs, or lead capture."}
         </p>
       </form>
     </section>
