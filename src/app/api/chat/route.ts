@@ -3,6 +3,7 @@ import {
   LIVE_BAD_OUTPUT_REPLY,
   LIVE_BLOCKED_REPLY,
   LIVE_FALLBACK_REPLY,
+  LIVE_FALLBACK_TIMEOUT_MS,
   LIVE_MODEL_UNAVAILABLE_REPLY,
   LIVE_NOT_CONFIGURED_REPLY,
   LIVE_RATE_LIMIT_REPLY,
@@ -77,6 +78,10 @@ export async function POST(request: Request): Promise<Response> {
   let model = primaryModel;
   for (let index = 0; index < models.length; index += 1) {
     model = models[index];
+    const timeoutMs =
+      index === models.length - 1
+        ? LIVE_FALLBACK_TIMEOUT_MS
+        : LIVE_REQUEST_TIMEOUT_MS;
     try {
       upstream = await fetch(geminiGenerateContentUrl(model), {
         method: "POST",
@@ -86,16 +91,24 @@ export async function POST(request: Request): Promise<Response> {
         },
         body: requestBody,
         cache: "no-store",
-        signal: AbortSignal.timeout(LIVE_REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
-      console.error(
-        "[api/chat] Gemini request failed",
-        error instanceof Error ? error.name : "unknown",
-      );
+      const name = error instanceof Error ? error.name : "unknown";
+      if (index < models.length - 1) {
+        console.error(
+          "[api/chat] Gemini request failed, trying fallback",
+          name,
+        );
+        continue;
+      }
+      console.error("[api/chat] Gemini request failed", name);
       return errorResponse(502, "upstream_unreachable", LIVE_FALLBACK_REPLY);
     }
-    if (upstream.status === 503 && index < models.length - 1) {
+    if (
+      (upstream.status === 503 || upstream.status === 429) &&
+      index < models.length - 1
+    ) {
       await upstream.text().catch(() => undefined);
       continue;
     }

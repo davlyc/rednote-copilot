@@ -155,6 +155,9 @@ describe("POST /api/chat", () => {
     expect(sent.generationConfig.responseMimeType).toBe("application/json");
     expect(sent.generationConfig.responseJsonSchema.type).toBe("object");
     expect(sent.generationConfig.maxOutputTokens).toBe(4096);
+    expect(sent.generationConfig.thinkingConfig).toEqual({
+      thinkingLevel: "LOW",
+    });
   });
 
   it("falls back to the backup model when the primary returns 503", async () => {
@@ -194,6 +197,79 @@ describe("POST /api/chat", () => {
     const firstUrl = fetchMock.mock.calls[0][0] as string;
     const secondUrl = fetchMock.mock.calls[1][0] as string;
     expect(firstUrl).toBe(geminiGenerateContentUrl(DEFAULT_GEMINI_MODEL));
+    expect(secondUrl).toBe(
+      geminiGenerateContentUrl("gemini-3.5-flash-lite"),
+    );
+  });
+
+  it("falls back to the backup model when the primary hits its quota", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              status: "RESOURCE_EXHAUSTED",
+              message: "Quota exceeded for the primary model.",
+            },
+          }),
+          {
+            status: 429,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(
+        upstreamResult(
+          JSON.stringify({
+            action: "chat",
+            reply: "Quota fallback reply.",
+            draft: null,
+          }),
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await POST(postRequest());
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json).toEqual({
+      ok: true,
+      action: "chat",
+      reply: "Quota fallback reply.",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const secondUrl = fetchMock.mock.calls[1][0] as string;
+    expect(secondUrl).toBe(
+      geminiGenerateContentUrl("gemini-3.5-flash-lite"),
+    );
+  });
+
+  it("falls back to the backup model when the primary times out", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new DOMException("The operation was aborted.", "TimeoutError"),
+      )
+      .mockResolvedValueOnce(
+        upstreamResult(
+          JSON.stringify({
+            action: "chat",
+            reply: "Fallback reply.",
+            draft: null,
+          }),
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await POST(postRequest());
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json).toEqual({ ok: true, action: "chat", reply: "Fallback reply." });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const secondUrl = fetchMock.mock.calls[1][0] as string;
     expect(secondUrl).toBe(
       geminiGenerateContentUrl("gemini-3.5-flash-lite"),
     );

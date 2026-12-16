@@ -54,6 +54,7 @@ describe("Gemini request building", () => {
       responseMimeType: "application/json",
       responseJsonSchema: LIVE_RESULT_SCHEMA,
       maxOutputTokens: 4096,
+      thinkingConfig: { thinkingLevel: "LOW" },
     });
 
     const system = built.systemInstruction.parts[0].text;

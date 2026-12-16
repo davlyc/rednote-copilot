@@ -41,10 +41,11 @@ GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
 
 `GEMINI_MODEL` is optional and defaults to `gemini-3.8-flash`.
 `GEMINI_FALLBACK_MODEL` is optional and defaults to `gemini-3.5-flash-lite`; if
-the primary model returns `503` for high demand, the route retries once with the
-fallback. Use models that support `generateContent` and structured JSON output.
-Restart `npm run dev` after changing env vars. Without `GEMINI_API_KEY`, the app
-stays in Cached Demo mode.
+the primary model returns `503` for high demand, `429` for quota, or times out,
+the route retries once with the fallback. Requests use Gemini's `LOW` thinking
+level to keep draft latency down. Use models that support `generateContent` and
+structured JSON output. Restart `npm run dev` after changing env vars. Without
+`GEMINI_API_KEY`, the app stays in Cached Demo mode.
 
 ## Deploy on Vercel
 
@@ -56,10 +57,11 @@ stays in Cached Demo mode.
 3. Deploy, then open the public URL and verify the header badge shows **Live AI**.
 
 The root page is dynamically rendered so the mode follows the runtime
-environment. The API key is read only in the server route and is never sent to
-the browser. Because `/api/chat` is public, restrict or rate-limit it with
-Vercel Firewall if you share the URL widely; the free Gemini API quota is shared
-by everyone using the deployment.
+environment. Functions run in Tokyo (`hnd1`) as configured in `vercel.json`. The
+API key is read only in the server route and is never sent to the browser.
+Because `/api/chat` is public, restrict or rate-limit it with Vercel Firewall if
+you share the URL widely; the free Gemini API quota is shared by everyone using
+the deployment.
 
 ## What it demonstrates
 

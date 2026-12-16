@@ -151,6 +151,7 @@ export function buildGeminiRequest(request: LiveChatRequest) {
       responseMimeType: "application/json",
       responseJsonSchema: LIVE_RESULT_SCHEMA,
       maxOutputTokens: 4096,
+      thinkingConfig: { thinkingLevel: "LOW" },
     },
   };
 }
