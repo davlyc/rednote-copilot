@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# RedNote Co-Pilot
 
-## Getting Started
+A chat-first content co-pilot that helps an everyday study-abroad creator keep a
+trusted, consistent RedNote account without burning out.
 
-First, run the development server:
+This is a **local sandbox MVP**. It runs in **Cached Demo mode** with prepared
+scenarios and synthetic analytics, so it works without an AI key.
+
+## Run locally
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run lint       # ESLint
+npm run typecheck  # tsc --noEmit
+npm test           # Vitest
+npm run build      # production build
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## What it demonstrates
 
-## Learn More
+- **Chat-first workspace**: pick a prepared prompt, get a Chinese draft, open
+  the cover studio, schedule the post, review analytics, and update the persona.
+- **Everyday persona**: 小林 is a non-Oxford study-abroad creator. Persona facts
+  can be inserted into drafts so personal details stay grounded.
+- **Deterministic trust check**: flags guarantee/outcome promises, off-platform
+  contact or solicitation, Oxford credential claims that conflict with the
+  persona, unresolved `[placeholders]`, empty titles, titles over 20 characters,
+  bodies over 1000 characters, and recommends 5–8 hashtags.
+- **Human approval required**: blocked drafts cannot be approved. Approving a
+  clear draft fills the Monday 20:00 studio slot and locks the draft for that
+  week.
+- **Cover studio**: three templates (`note`, `night`, `poster`) with editable
+  cover copy and PNG export at 1080×1440.
+- **Analytics and experiments**: synthetic 8-week data shows interview
+  carousels saving above average. The analyst brief suggests next-week
+  experiments that fill the open Saturday and Sunday test slots.
+- **Local persistence**: the workspace is saved in `localStorage` under
+  `rednote-copilot-workspace-v1`. Use the reset control to start over.
 
-To learn more about Next.js, take a look at the following resources:
+## Cached Demo boundaries
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- No live RedNote account connection, scraping, publishing, auto-DMs, or lead
+  capture.
+- No live post performance data; analytics are synthetic.
+- No LLM calls yet. Free-form prompts outside the prepared scenarios explain
+  that a key is needed to unlock live mode.
+- Covers are template-rendered locally, not generated through an image API.
+- Resetting the workspace restores the seeded demo state.

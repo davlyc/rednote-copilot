@@ -1,26 +1,158 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-paper: #f3eee5;
+  --color-paper-deep: #e5dccd;
+  --color-surface: #fffdf8;
+  --color-surface-muted: #faf6ee;
+  --color-ink: #1d262b;
+  --color-ink-soft: #505953;
+  --color-muted: #857c6e;
+  --color-line: #e6ded1;
+  --color-line-strong: #d4c8b7;
+  --color-brick: #c14a39;
+  --color-brick-dark: #a23829;
+  --color-brick-soft: #f7e2dc;
+  --color-sage: #3f6b56;
+  --color-sage-soft: #e4efe7;
+  --color-amber: #946213;
+  --color-amber-soft: #f8edd7;
+  --color-blue: #3d5f8f;
+  --color-blue-soft: #e5ecf7;
+  --shadow-card:
+    0 1px 0 rgba(29, 38, 43, 0.04),
+    0 14px 34px -24px rgba(29, 38, 43, 0.28);
+  --shadow-lift:
+    0 2px 0 rgba(29, 38, 43, 0.04),
+    0 24px 48px -28px rgba(29, 38, 43, 0.32);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans:
+    var(--font-geist-sans), "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-mono:
+    var(--font-geist-mono), "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-display:
+    "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua",
+    "Noto Serif SC", "Songti SC", Georgia, serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  *,
+  ::before,
+  ::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    background: var(--color-paper);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  button,
+  input,
+  textarea {
+    font: inherit;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--color-brick);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: #f0c4ba;
+    color: var(--color-ink);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--color-line-strong);
+  background-clip: content-box;
+}
+
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.canvas-grid {
+  background-color: var(--color-paper);
+  background-image: radial-gradient(
+    rgba(29, 38, 43, 0.055) 0.7px,
+    transparent 0.7px
+  );
+  background-size: 19px 19px;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-rise {
+  animation: rise 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.thinking-dot {
+  animation: dot-pulse 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }
