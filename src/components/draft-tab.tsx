@@ -1,12 +1,16 @@
 "use client";
 
-import type { Dispatch } from "react";
+import { useEffect, useRef, useState, type Dispatch } from "react";
 import {
   CalendarDays,
   Check,
   CircleCheck,
   CircleX,
+  ClipboardCheck,
+  Copy,
   FileText,
+  Image as ImageIcon,
+  ListChecks,
   Lock,
   ShieldAlert,
   ShieldCheck,
@@ -16,6 +20,8 @@ import {
 import { DAY_SHORT, FORMATS, PILLAR_MAP } from "@/lib/catalog";
 import { getOpenStudioSlot } from "@/lib/calendar";
 import { evaluateDraft, hasPlaceholder } from "@/lib/guardrails";
+import { getDraftNextStep } from "@/lib/guide";
+import { formatDraftForClipboard } from "@/lib/post";
 import type { GuardrailCheck, WorkspaceState } from "@/lib/types";
 import type { WorkspaceAction } from "@/lib/workspace";
 
@@ -63,6 +69,18 @@ function CheckRow({ check }: { check: GuardrailCheck }) {
 
 export function DraftTab({ state, dispatch, onToast }: DraftTabProps) {
   const draft = state.draft;
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "error">(
+    "idle",
+  );
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!draft) {
     return (
@@ -91,8 +109,8 @@ export function DraftTab({ state, dispatch, onToast }: DraftTabProps) {
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-ink-soft">
               Pick a prepared prompt in the chat. I’ll turn it into a Chinese
-              draft, choose a cover direction, and run the trust checks. You
-              stay editor-in-chief.
+              draft, choose a cover direction, and run the trust checks. After
+              approval, copy the text and cover to publish on RedNote yourself.
             </p>
             <ol className="mt-6 grid gap-3 sm:grid-cols-3">
               {[
@@ -138,6 +156,9 @@ export function DraftTab({ state, dispatch, onToast }: DraftTabProps) {
   const report = evaluateDraft(draft, state.persona);
   const locked = draft.status === "approved";
   const openStudioSlot = getOpenStudioSlot(state.calendar);
+  const openSlotLabel = openStudioSlot
+    ? `${DAY_SHORT[openStudioSlot.day]} ${openStudioSlot.time}`
+    : null;
   const scheduledStudioSlot = state.calendar.find(
     (slot) => slot.source === "studio" && slot.status === "scheduled",
   );
@@ -146,6 +167,56 @@ export function DraftTab({ state, dispatch, onToast }: DraftTabProps) {
   const placeholderPresent = hasPlaceholder(draft.body);
   const canApprove =
     !locked && report.blocks.length === 0 && Boolean(openStudioSlot);
+  const nextStep = getDraftNextStep(draft, report, openSlotLabel);
+  const progressSteps = [
+    { label: "Draft opened", state: "done" as const },
+    {
+      label: "Trust check",
+      state: report.status === "clear" ? ("done" as const) : ("current" as const),
+    },
+    {
+      label: "Approved & scheduled",
+      state: report.status === "clear" ? ("current" as const) : ("upcoming" as const),
+    },
+    { label: "Copy & post", state: "upcoming" as const },
+  ];
+
+  const resetCopyStateLater = () => {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyState("idle");
+      copyTimerRef.current = null;
+    }, 2500);
+  };
+
+  const handleCopy = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard API unavailable");
+      }
+      await navigator.clipboard.writeText(formatDraftForClipboard(draft));
+      setCopyState("copied");
+      onToast("Post text copied. Paste it into RedNote yourself.");
+      resetCopyStateLater();
+    } catch (error) {
+      console.error(error);
+      setCopyState("error");
+      onToast(
+        "Couldn't copy automatically. Select the draft text and copy it manually.",
+        "error",
+      );
+      resetCopyStateLater();
+    }
+  };
+
+  const copyButtonLabel =
+    copyState === "copied"
+      ? "Copied"
+      : copyState === "error"
+        ? "Copy failed"
+        : "Copy post";
 
   const statusPill = locked
     ? {
@@ -218,17 +289,148 @@ export function DraftTab({ state, dispatch, onToast }: DraftTabProps) {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
         <div className="min-w-0 space-y-4">
           {locked ? (
-            <div className="flex items-start gap-2.5 rounded-2xl border border-sage/25 bg-sage-soft/80 px-4 py-3 text-xs leading-relaxed text-sage">
-              <Check size={15} className="mt-0.5 shrink-0" />
-              <span>
-                Approved and scheduled for{" "}
-                {scheduledStudioSlot
-                  ? `${DAY_SHORT[scheduledStudioSlot.day]} ${scheduledStudioSlot.time}`
-                  : "the studio slot"}
-                . Editing is paused so the calendar entry stays stable.
-              </span>
-            </div>
-          ) : null}
+            <section
+              aria-label="Manual posting checklist"
+              className="rounded-2xl border border-sage/30 bg-sage-soft/65 p-4 sm:p-5"
+            >
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sage text-white shadow-sm">
+                  <CircleCheck size={17} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sage">
+                    Manual handoff · approved
+                  </p>
+                  <h3 className="mt-0.5 font-display text-xl font-semibold leading-snug tracking-[-0.01em] text-ink">
+                    Ready for you to post on RedNote
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                    Approved and scheduled for{" "}
+                    {scheduledStudioSlot
+                      ? `${DAY_SHORT[scheduledStudioSlot.day]} ${scheduledStudioSlot.time}`
+                      : "the studio slot"}
+                    . Editing is paused. This sandbox never publishes for you.
+                  </p>
+                </div>
+              </div>
+
+              <ol className="mt-4 grid gap-2 sm:grid-cols-3">
+                {[
+                  {
+                    number: "1",
+                    title: "Copy the caption",
+                    copy: "Title, body, and hashtags are combined for you.",
+                  },
+                  {
+                    number: "2",
+                    title: "Export your cover",
+                    copy: "Open the Cover tab and export a 1080×1440 PNG.",
+                  },
+                  {
+                    number: "3",
+                    title: "Post it yourself",
+                    copy: "Paste both into RedNote and publish from your account.",
+                  },
+                ].map((item) => (
+                  <li
+                    key={item.number}
+                    className="rounded-xl border border-sage/20 bg-surface/75 p-3"
+                  >
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-sage-soft font-mono text-[10px] font-semibold text-sage">
+                      {item.number}
+                    </span>
+                    <p className="mt-2 text-xs font-semibold text-ink">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-ink-soft">
+                      {item.copy}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-ink px-3.5 py-2 text-xs font-semibold text-surface shadow-sm transition hover:bg-ink/90"
+                >
+                  {copyState === "copied" ? (
+                    <ClipboardCheck size={14} />
+                  ) : (
+                    <Copy size={14} />
+                  )}
+                  {copyButtonLabel}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => dispatch({ type: "SET_TAB", tab: "cover" })}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink-soft transition hover:border-brick/35 hover:bg-brick-soft/40 hover:text-ink"
+                >
+                  <ImageIcon size={14} />
+                  Open cover studio
+                </button>
+              </div>
+            </section>
+          ) : (
+            <section
+              aria-label="Next step"
+              className="rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5"
+            >
+              <div className="flex items-start gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brick-soft text-brick">
+                  <ListChecks size={15} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brick">
+                    Next step
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold leading-snug text-ink">
+                    {nextStep.title}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                    {nextStep.detail}
+                  </p>
+                </div>
+              </div>
+
+              <ol
+                aria-label="Workflow progress"
+                className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4"
+              >
+                {progressSteps.map((step, index) => {
+                  const done = step.state === "done";
+                  const current = step.state === "current";
+                  return (
+                    <li
+                      key={step.label}
+                      aria-current={current ? "step" : undefined}
+                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-[11px] font-medium ${
+                        done
+                          ? "border-sage/25 bg-sage-soft/55 text-sage"
+                          : current
+                            ? "border-brick/30 bg-brick-soft/45 text-brick-dark"
+                            : "border-line bg-surface-muted/45 text-muted"
+                      }`}
+                    >
+                      <span
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full font-mono text-[9px] font-semibold ${
+                          done
+                            ? "bg-sage text-white"
+                            : current
+                              ? "bg-brick text-white"
+                              : "border border-line-strong bg-surface text-muted"
+                        }`}
+                      >
+                        {done ? <Check size={9} strokeWidth={3} /> : index + 1}
+                      </span>
+                      {step.label}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          )}
 
           {!locked && draft.safeRewrite && report.blocks.length > 0 ? (
             <div className="flex flex-col gap-3 rounded-2xl border border-brick/25 bg-brick-soft/75 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -285,12 +487,28 @@ export function DraftTab({ state, dispatch, onToast }: DraftTabProps) {
                   {FORMATS[draft.format].label}
                 </span>
               </div>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusPill.className}`}
-              >
-                <StatusIcon size={12} />
-                {statusPill.label}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusPill.className}`}
+                >
+                  <StatusIcon size={12} />
+                  {statusPill.label}
+                </span>
+                {!locked ? (
+                  <button
+                    type="button"
+                    onClick={handleCopy}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink-soft transition hover:border-brick/35 hover:bg-brick-soft/40 hover:text-ink"
+                  >
+                    {copyState === "copied" ? (
+                      <ClipboardCheck size={13} />
+                    ) : (
+                      <Copy size={13} />
+                    )}
+                    {copyButtonLabel}
+                  </button>
+                ) : null}
+              </div>
             </div>
 
             <div className="space-y-5 p-5 sm:p-6">

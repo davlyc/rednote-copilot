@@ -32,6 +32,11 @@ npm run build      # production build
   contact or solicitation, Oxford credential claims that conflict with the
   persona, unresolved `[placeholders]`, empty titles, titles over 20 characters,
   bodies over 1000 characters, and recommends 5–8 hashtags.
+- **Guided workflow**: a first-run **How it works** dialog (reopen it from the header
+  or by clicking the Cached Demo badge), a dynamic **Next step** strip and workflow
+  progress on the Draft tab, and an approved-state manual posting checklist.
+- **Manual handoff**: after approval, **Copy post** combines title, body, and
+  hashtags for RedNote, and **Open cover studio** takes you to the cover export.
 - **Human approval required**: blocked drafts cannot be approved. Approving a
   clear draft fills the Monday 20:00 studio slot and locks the draft for that
   week.

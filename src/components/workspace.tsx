@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { Check, CircleAlert, RotateCcw } from "lucide-react";
+import { Check, CircleAlert, CircleHelp, RotateCcw } from "lucide-react";
 import { ArtifactPanel } from "@/components/artifact-panel";
 import { ChatPanel } from "@/components/chat-panel";
+import { HowItWorksDialog } from "@/components/how-it-works-dialog";
 import {
   CALENDAR_REPLY,
   NO_DRAFT_COVER_REPLY,
@@ -16,6 +17,7 @@ import {
 import { COVER_TEMPLATES } from "@/lib/catalog";
 import { SCENARIOS, SEED_POSTS } from "@/lib/demo-data";
 import {
+  GUIDE_STORAGE_KEY,
   STORAGE_KEY,
   createInitialState,
   parseWorkspace,
@@ -41,6 +43,7 @@ export function Workspace() {
   const [isThinking, setIsThinking] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [chatKey, setChatKey] = useState(0);
 
   const stateRef = useRef(state);
@@ -53,14 +56,21 @@ export function Workspace() {
   }, [state]);
 
   useEffect(() => {
+    let guideTimer: number | undefined;
     try {
       const stored = parseWorkspace(window.localStorage.getItem(STORAGE_KEY));
       if (stored) dispatch({ type: "HYDRATE", state: stored });
+      if (!window.localStorage.getItem(GUIDE_STORAGE_KEY)) {
+        guideTimer = window.setTimeout(() => setGuideOpen(true), 0);
+      }
     } catch {
       // Local storage can be unavailable in private modes; keep in-memory state.
     } finally {
       setHydrated(true);
     }
+    return () => {
+      if (guideTimer !== undefined) window.clearTimeout(guideTimer);
+    };
   }, []);
 
   useEffect(() => {
@@ -103,6 +113,24 @@ export function Workspace() {
     },
     [],
   );
+
+  const dismissGuide = useCallback(() => {
+    setGuideOpen(false);
+    try {
+      window.localStorage.setItem(GUIDE_STORAGE_KEY, "dismissed");
+    } catch {
+      // Ignore storage errors; the guide can still be reopened from the header.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!guideOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") dismissGuide();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [guideOpen, dismissGuide]);
 
   const nextMessageId = useCallback((prefix: "u" | "a") => {
     idRef.current += 1;
@@ -192,13 +220,26 @@ export function Workspace() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <span
-            title="Cached fixtures and prepared prompts, not live AI"
-            className="inline-flex items-center gap-1.5 rounded-full border border-amber/25 bg-amber-soft px-2 py-1.5 text-[10.5px] font-semibold text-amber sm:px-3 sm:text-[11px]"
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            aria-label="About Cached Demo mode"
+            title="Cached fixtures and prepared prompts, not live AI. Click to review how it works."
+            className="inline-flex items-center gap-1.5 rounded-full border border-amber/25 bg-amber-soft px-2 py-1.5 text-[10.5px] font-semibold text-amber transition hover:border-amber/45 sm:px-3 sm:text-[11px]"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-amber" />
-            Cached Demo
-          </span>
+            <span className="sm:hidden">Demo</span>
+            <span className="hidden sm:inline">Cached Demo</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            aria-label="How it works"
+            title="How it works"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-line bg-surface text-ink-soft transition hover:border-line-strong hover:bg-surface-muted hover:text-ink"
+          >
+            <CircleHelp size={15} />
+          </button>
           <button
             type="button"
             onClick={() => setConfirmReset(true)}
@@ -225,6 +266,17 @@ export function Workspace() {
           onToast={showToast}
         />
       </main>
+
+      {guideOpen ? (
+        <HowItWorksDialog
+          disabled={isThinking}
+          onClose={dismissGuide}
+          onTryExample={() => {
+            dismissGuide();
+            handleSend(SCENARIOS["interview-prep"].prompt);
+          }}
+        />
+      ) : null}
 
       {confirmReset ? (
         <div

@@ -20,6 +20,7 @@ import type {
 } from "./types";
 
 export const STORAGE_KEY = "rednote-copilot-workspace-v1";
+export const GUIDE_STORAGE_KEY = "rednote-copilot-guide-v1";
 
 export type WorkspaceAction =
   | { type: "HYDRATE"; state: WorkspaceState }
