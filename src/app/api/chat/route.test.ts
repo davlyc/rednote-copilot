@@ -134,7 +134,7 @@ describe("POST /api/chat", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(geminiGenerateContentUrl(DEFAULT_GEMINI_MODEL));
     expect(url).toBe(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
     );
     expect(url).not.toContain("gemini-test-secret");
     expect(init.method).toBe("POST");
@@ -198,7 +198,7 @@ describe("POST /api/chat", () => {
     const secondUrl = fetchMock.mock.calls[1][0] as string;
     expect(firstUrl).toBe(geminiGenerateContentUrl(DEFAULT_GEMINI_MODEL));
     expect(secondUrl).toBe(
-      geminiGenerateContentUrl("gemini-3.5-flash-lite"),
+      geminiGenerateContentUrl("gemini-3.1-flash-lite"),
     );
   });
 
@@ -242,7 +242,7 @@ describe("POST /api/chat", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const secondUrl = fetchMock.mock.calls[1][0] as string;
     expect(secondUrl).toBe(
-      geminiGenerateContentUrl("gemini-3.5-flash-lite"),
+      geminiGenerateContentUrl("gemini-3.1-flash-lite"),
     );
   });
 
@@ -271,7 +271,7 @@ describe("POST /api/chat", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const secondUrl = fetchMock.mock.calls[1][0] as string;
     expect(secondUrl).toBe(
-      geminiGenerateContentUrl("gemini-3.5-flash-lite"),
+      geminiGenerateContentUrl("gemini-3.1-flash-lite"),
     );
   });
 

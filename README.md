@@ -35,17 +35,19 @@ Create `.env.local` (ignored by git) with a server-only Google AI Studio key:
 
 ```bash
 GEMINI_API_KEY=your-gemini-api-key
-GEMINI_MODEL=gemini-3.8-flash
-GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite
 ```
 
-`GEMINI_MODEL` is optional and defaults to `gemini-3.8-flash`.
-`GEMINI_FALLBACK_MODEL` is optional and defaults to `gemini-3.5-flash-lite`; if
+`GEMINI_MODEL` is optional and defaults to `gemini-3.5-flash-lite`.
+`GEMINI_FALLBACK_MODEL` is optional and defaults to `gemini-3.1-flash-lite`; if
 the primary model returns `503` for high demand, `429` for quota, or times out,
-the route retries once with the fallback. Requests use Gemini's `LOW` thinking
-level to keep draft latency down. Use models that support `generateContent` and
-structured JSON output. Restart `npm run dev` after changing env vars. Without
-`GEMINI_API_KEY`, the app stays in Cached Demo mode.
+the route retries once with the fallback. The defaults favor free-tier
+availability; override them if you prefer a stronger model. Requests use
+Gemini's `LOW` thinking level to keep draft latency down. Use models that
+support `generateContent` and structured JSON output. Restart `npm run dev`
+after changing env vars. Without `GEMINI_API_KEY`, the app stays in Cached Demo
+mode.
 
 ## Deploy on Vercel
 
