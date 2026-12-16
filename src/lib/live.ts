@@ -26,12 +26,17 @@ export const LIVE_MODEL_UNAVAILABLE_REPLY =
   "The configured live AI model is unavailable. Check GEMINI_MODEL and redeploy.";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+export const FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const GEMINI_API_BASE_URL =
   "https://generativelanguage.googleapis.com/v1beta";
-export const LIVE_REQUEST_TIMEOUT_MS = 45_000;
+export const LIVE_REQUEST_TIMEOUT_MS = 25_000;
 
 export function resolveGeminiModel(value: string | undefined): string {
   return value?.trim() || DEFAULT_GEMINI_MODEL;
+}
+
+export function resolveGeminiFallbackModel(value: string | undefined): string {
+  return value?.trim() || FALLBACK_GEMINI_MODEL;
 }
 
 export function geminiGenerateContentUrl(model: string): string {

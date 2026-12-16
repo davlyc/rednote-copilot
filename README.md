@@ -36,10 +36,13 @@ Create `.env.local` (ignored by git) with a server-only Google AI Studio key:
 ```bash
 GEMINI_API_KEY=your-gemini-api-key
 GEMINI_MODEL=gemini-3.8-flash
+GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
 ```
 
-`GEMINI_MODEL` is optional and defaults to `gemini-3.8-flash`. You can set it to
-another Gemini model that supports `generateContent` and structured JSON output.
+`GEMINI_MODEL` is optional and defaults to `gemini-3.8-flash`.
+`GEMINI_FALLBACK_MODEL` is optional and defaults to `gemini-3.5-flash-lite`; if
+the primary model returns `503` for high demand, the route retries once with the
+fallback. Use models that support `generateContent` and structured JSON output.
 Restart `npm run dev` after changing env vars. Without `GEMINI_API_KEY`, the app
 stays in Cached Demo mode.
 
@@ -49,7 +52,7 @@ stays in Cached Demo mode.
    deploy from this directory with the Vercel CLI (`vercel link`, then
    `vercel --prod`).
 2. Add `GEMINI_API_KEY` for Production and Preview. Optionally add
-   `GEMINI_MODEL`.
+   `GEMINI_MODEL` and `GEMINI_FALLBACK_MODEL`.
 3. Deploy, then open the public URL and verify the header badge shows **Live AI**.
 
 The root page is dynamically rendered so the mode follows the runtime

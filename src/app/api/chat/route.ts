@@ -10,6 +10,7 @@ import {
   geminiGenerateContentUrl,
   parseLiveChatRequest,
   parseLiveDraftPayload,
+  resolveGeminiFallbackModel,
   resolveGeminiModel,
   type LiveChatApiResponse,
   type LiveErrorCode,
@@ -62,25 +63,46 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const model = resolveGeminiModel(process.env.GEMINI_MODEL);
-  let upstream: Response;
-  try {
-    upstream = await fetch(geminiGenerateContentUrl(model), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify(buildGeminiRequest(liveRequest)),
-      cache: "no-store",
-      signal: AbortSignal.timeout(LIVE_REQUEST_TIMEOUT_MS),
-    });
-  } catch (error) {
-    console.error(
-      "[api/chat] Gemini request failed",
-      error instanceof Error ? error.name : "unknown",
-    );
-    return errorResponse(502, "upstream_unreachable", LIVE_FALLBACK_REPLY);
+  const primaryModel = resolveGeminiModel(process.env.GEMINI_MODEL);
+  const fallbackModel = resolveGeminiFallbackModel(
+    process.env.GEMINI_FALLBACK_MODEL,
+  );
+  const models =
+    fallbackModel === primaryModel
+      ? [primaryModel]
+      : [primaryModel, fallbackModel];
+  const requestBody = JSON.stringify(buildGeminiRequest(liveRequest));
+
+  let upstream: Response | null = null;
+  let model = primaryModel;
+  for (let index = 0; index < models.length; index += 1) {
+    model = models[index];
+    try {
+      upstream = await fetch(geminiGenerateContentUrl(model), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: requestBody,
+        cache: "no-store",
+        signal: AbortSignal.timeout(LIVE_REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      console.error(
+        "[api/chat] Gemini request failed",
+        error instanceof Error ? error.name : "unknown",
+      );
+      return errorResponse(502, "upstream_unreachable", LIVE_FALLBACK_REPLY);
+    }
+    if (upstream.status === 503 && index < models.length - 1) {
+      await upstream.text().catch(() => undefined);
+      continue;
+    }
+    break;
+  }
+  if (!upstream) {
+    return errorResponse(502, "upstream_error", LIVE_FALLBACK_REPLY);
   }
 
   if (!upstream.ok) {
@@ -95,9 +117,15 @@ export async function POST(request: Request): Promise<Response> {
       "[api/chat] Gemini returned",
       upstream.status,
       info.status ?? "unknown",
+      model,
     );
 
-    if (upstream.status === 429 || info.status === "RESOURCE_EXHAUSTED") {
+    if (
+      upstream.status === 429 ||
+      upstream.status === 503 ||
+      info.status === "RESOURCE_EXHAUSTED" ||
+      info.status === "UNAVAILABLE"
+    ) {
       return errorResponse(429, "rate_limited", LIVE_RATE_LIMIT_REPLY);
     }
     if (

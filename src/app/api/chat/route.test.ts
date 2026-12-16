@@ -67,6 +67,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubEnv("GEMINI_API_KEY", "gemini-test-secret");
   vi.stubEnv("GEMINI_MODEL", "");
+  vi.stubEnv("GEMINI_FALLBACK_MODEL", "");
 });
 
 afterEach(() => {
@@ -156,6 +157,48 @@ describe("POST /api/chat", () => {
     expect(sent.generationConfig.maxOutputTokens).toBe(4096);
   });
 
+  it("falls back to the backup model when the primary returns 503", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              status: "UNAVAILABLE",
+              message: "This model is currently experiencing high demand.",
+            },
+          }),
+          {
+            status: 503,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(
+        upstreamResult(
+          JSON.stringify({
+            action: "draft",
+            reply: "Draft ready.",
+            draft,
+          }),
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await POST(postRequest());
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json).toMatchObject({ ok: true, action: "draft", reply: "Draft ready." });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const firstUrl = fetchMock.mock.calls[0][0] as string;
+    const secondUrl = fetchMock.mock.calls[1][0] as string;
+    expect(firstUrl).toBe(geminiGenerateContentUrl(DEFAULT_GEMINI_MODEL));
+    expect(secondUrl).toBe(
+      geminiGenerateContentUrl("gemini-3.5-flash-lite"),
+    );
+  });
+
   it("returns a chat reply and respects an explicit model override", async () => {
     vi.stubEnv("GEMINI_MODEL", "  gemini-2.5-flash  ");
     const fetchMock = mockGemini(
@@ -185,6 +228,7 @@ describe("POST /api/chat", () => {
     [403, 502, "auth_failed"],
     [404, 502, "upstream_error"],
     [500, 502, "upstream_error"],
+    [503, 429, "rate_limited"],
   ])(
     "maps upstream %s to status %s and code %s",
     async (upstreamStatus, status, code) => {

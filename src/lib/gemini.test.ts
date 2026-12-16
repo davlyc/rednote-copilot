@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createPersona } from "./demo-data";
 import {
   DEFAULT_GEMINI_MODEL,
+  FALLBACK_GEMINI_MODEL,
   parseLiveChatRequest,
+  resolveGeminiFallbackModel,
   resolveGeminiModel,
 } from "./live";
 import {
@@ -70,11 +72,16 @@ describe("Gemini request building", () => {
     expect(JSON.stringify(built)).not.toContain("gemini-test-secret");
   });
 
-  it("resolves and trims the model override", () => {
+  it("resolves and trims the model overrides", () => {
     expect(resolveGeminiModel(undefined)).toBe(DEFAULT_GEMINI_MODEL);
     expect(resolveGeminiModel("   ")).toBe(DEFAULT_GEMINI_MODEL);
     expect(resolveGeminiModel("  gemini-2.5-flash  ")).toBe(
       "gemini-2.5-flash",
+    );
+    expect(resolveGeminiFallbackModel(undefined)).toBe(FALLBACK_GEMINI_MODEL);
+    expect(resolveGeminiFallbackModel("  ")).toBe(FALLBACK_GEMINI_MODEL);
+    expect(resolveGeminiFallbackModel(" gemini-3.5-flash-lite ")).toBe(
+      "gemini-3.5-flash-lite",
     );
   });
 
